@@ -74,8 +74,18 @@ func (r *Repo) ListDocuments() ([]entity.Document, error) {
 	return d, err
 }
 
+func (r *Repo) GetDocument(id uint) (*entity.Document, error) {
+	var d entity.Document
+	err := r.DB.First(&d, id).Error
+	return &d, err
+}
+
 func (r *Repo) CreateDocument(d *entity.Document) error {
 	return r.DB.Create(d).Error
+}
+
+func (r *Repo) UpdateDocument(d *entity.Document) error {
+	return r.DB.Save(d).Error
 }
 
 func (r *Repo) DeleteDocument(id uint) error {

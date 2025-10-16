@@ -47,6 +47,19 @@ func (h *Handler) ListDocuments(c *fiber.Ctx) error {
 	}
 	return c.JSON(d)
 }
+func (h *Handler) ListActivityPhotos(c *fiber.Ctx) error {
+	id, err := strconv.Atoi(c.Params("id"))
+	if err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": "invalid activity id"})
+	}
+
+	photos, err := h.uc.ListActivityPhotos(uint(id))
+	if err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+	}
+
+	return c.JSON(photos)
+}
 
 // Auth
 func (h *Handler) SeedAdmin(c *fiber.Ctx) error {
@@ -81,13 +94,53 @@ func (h *Handler) Login(c *fiber.Ctx) error {
 
 // Admin
 func (h *Handler) UpsertProfile(c *fiber.Ctx) error {
-	var p entity.Profile
-	if err := c.BodyParser(&p); err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": "bad request"})
+	// Ambil data lama (jika ada)
+	existing, _ := h.uc.GetProfile()
+
+	name := c.FormValue("name")
+	address := c.FormValue("address")
+	description := c.FormValue("description")
+	phone := c.FormValue("phone")
+	email := c.FormValue("email")
+
+	var photoURL string
+	fileHeader, err := c.FormFile("photo")
+	if err == nil && fileHeader.Size > 0 {
+		file, err := fileHeader.Open()
+		if err != nil {
+			return c.Status(500).JSON(fiber.Map{"error": "failed to open photo"})
+		}
+		defer file.Close()
+
+		objectName := fmt.Sprintf("profile/%d-%s", time.Now().Unix(), sanitizeFilename(fileHeader.Filename))
+		url, err := h.store.Upload(c.Context(), objectName, file, fileHeader.Size, fileHeader.Header.Get("Content-Type"))
+		if err != nil {
+			return c.Status(500).JSON(fiber.Map{"error": "failed to upload photo"})
+		}
+		photoURL = url
 	}
-	if err := h.uc.UpsertProfile(&p); err != nil {
+
+	// Isi ulang data lama jika ada
+	p := &entity.Profile{
+		ID:          existing.ID, // ← ini penting agar Save() melakukan update
+		Name:        name,
+		Address:     address,
+		Description: description,
+		Phone:       phone,
+		Email:       email,
+	}
+
+	// Hanya ganti foto jika ada file baru
+	if photoURL != "" {
+		p.PhotoURL = photoURL
+	} else {
+		p.PhotoURL = existing.PhotoURL
+	}
+
+	if err := h.uc.UpsertProfile(p); err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 	}
+
 	return c.JSON(p)
 }
 
@@ -220,20 +273,6 @@ func (h *Handler) UploadActivityPhotos(c *fiber.Ctx) error {
 	return c.JSON(results)
 }
 
-func (h *Handler) ListActivityPhotos(c *fiber.Ctx) error {
-	id, err := strconv.Atoi(c.Params("id"))
-	if err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": "invalid activity id"})
-	}
-
-	photos, err := h.uc.ListActivityPhotos(uint(id))
-	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
-	}
-
-	return c.JSON(photos)
-}
-
 func (h *Handler) UploadDocument(c *fiber.Ctx) error {
 	fileHeader, err := c.FormFile("file")
 	if err != nil {
@@ -259,6 +298,46 @@ func (h *Handler) UploadDocument(c *fiber.Ctx) error {
 	if err := h.uc.CreateDocument(&doc); err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 	}
+	return c.JSON(doc)
+}
+
+func (h *Handler) UpdateDocument(c *fiber.Ctx) error {
+	id, err := strconv.Atoi(c.Params("id"))
+	if err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": "invalid document id"})
+	}
+
+	doc, err := h.uc.GetDocument(uint(id))
+	if err != nil {
+		return c.Status(404).JSON(fiber.Map{"error": "document not found"})
+	}
+
+	fileHeader, err := c.FormFile("file")
+	if err != nil || fileHeader.Size == 0 {
+		return c.Status(400).JSON(fiber.Map{"error": "file required"})
+	}
+
+	file, err := fileHeader.Open()
+	if err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "failed to open file"})
+	}
+	defer file.Close()
+
+	objectName := fmt.Sprintf("documents/%d-%s", time.Now().Unix(), sanitizeFilename(fileHeader.Filename))
+	url, err := h.store.Upload(c.Context(), objectName, file, fileHeader.Size, fileHeader.Header.Get("Content-Type"))
+	if err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "failed to upload file"})
+	}
+
+	doc.Title = fileHeader.Filename
+	doc.FileURL = url
+	doc.MimeType = fileHeader.Header.Get("Content-Type")
+	doc.Size = fileHeader.Size
+
+	if err := h.uc.UpdateDocument(doc); err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+	}
+
 	return c.JSON(doc)
 }
 

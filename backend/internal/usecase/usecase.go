@@ -56,8 +56,16 @@ func (u *Usecase) ListDocuments() ([]entity.Document, error) {
 	return u.repo.ListDocuments()
 }
 
+func (u *Usecase) GetDocument(id uint) (*entity.Document, error) {
+	return u.repo.GetDocument(id)
+}
+
 func (u *Usecase) CreateDocument(d *entity.Document) error {
 	return u.repo.CreateDocument(d)
+}
+
+func (u *Usecase) UpdateDocument(d *entity.Document) error {
+	return u.repo.UpdateDocument(d)
 }
 
 func (u *Usecase) DeleteDocument(id uint) error {

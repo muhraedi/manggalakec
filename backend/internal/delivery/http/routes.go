@@ -18,9 +18,10 @@ func SetupRoutes(app *fiber.App, h *Handler, jwtSecret string) {
 	// admin with middleware
 	app.Use(AdminAuth(jwtSecret))
 	api.Post("/admin/profile", h.UpsertProfile)
-	api.Post("/admin/activities", h.CreateActivity)
-	api.Put("/admin/activities/:id", h.UpdateActivity)
-	api.Delete("/admin/activities/:id", h.DeleteActivity)
+	api.Post("/admin/activity", h.CreateActivity)
+	api.Put("/admin/activity/:id", h.UpdateActivity)
+	api.Delete("/admin/activity/:id", h.DeleteActivity)
 	api.Post("/admin/documents/upload", h.UploadDocument)
-	api.Post("/admin/activities/:id/photos", h.UploadActivityPhotos)
+	api.Put("/admin/document/:id", h.UpdateDocument)
+	api.Post("/admin/activity/:id/photos", h.UploadActivityPhotos)
 }
